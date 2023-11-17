@@ -59,3 +59,109 @@ Traceback (most recent call last):
   File "fiona/ogrext.pyx", line 642, in fiona.ogrext.Session.stop
 fiona.errors.DriverError: b'toColumnType: Unknown OGRFieldType 5'
 ```
+
+---
+
+
+src/ts/generic/feature.ts
+
+```
+export function parseProperties(
+    feature: Feature,
+    columns?: ColumnMeta[] | null,
+): Record<string, unknown> {
+    const properties: Record<string, unknown> = {};
+    if (!columns || columns.length === 0) return properties;
+    const array = feature.propertiesArray();
+    if (!array) return properties;
+    const view = new DataView(array.buffer, array.byteOffset);
+    const length = feature.propertiesLength();
+    let offset = 0;
+    while (offset < length) {
+        const i = view.getUint16(offset, true);
+        offset += 2;
+        const column = columns[i];
+        const name = column.name;
+        switch (column.type) {
+            case ColumnType.Bool: {
+                properties[name] = !!view.getUint8(offset);
+                offset += 1;
+                break;
+            }
+            case ColumnType.Byte: {
+                properties[name] = view.getInt8(offset);
+                offset += 1;
+                break;
+            }
+            case ColumnType.UByte: {
+                properties[name] = view.getUint8(offset);
+                offset += 1;
+                break;
+            }
+            case ColumnType.Short: {
+                properties[name] = view.getInt16(offset, true);
+                offset += 2;
+                break;
+            }
+            case ColumnType.UShort: {
+                properties[name] = view.getUint16(offset, true);
+                offset += 2;
+                break;
+            }
+            case ColumnType.Int: {
+                properties[name] = view.getInt32(offset, true);
+                offset += 4;
+                break;
+            }
+            case ColumnType.UInt: {
+                properties[name] = view.getUint32(offset, true);
+                offset += 4;
+                break;
+            }
+            case ColumnType.Long: {
+                properties[name] = Number(view.getBigInt64(offset, true));
+                offset += 8;
+                break;
+            }
+            case ColumnType.ULong: {
+                properties[name] = Number(view.getBigUint64(offset, true));
+                offset += 8;
+                break;
+            }
+            case ColumnType.Float: {
+                properties[name] = view.getFloat32(offset, true);
+                offset += 4;
+                break;
+            }
+            case ColumnType.Double: {
+                properties[name] = view.getFloat64(offset, true);
+                offset += 8;
+                break;
+            }
+            case ColumnType.DateTime:
+            case ColumnType.String: {
+                const length = view.getUint32(offset, true);
+                offset += 4;
+                properties[name] = textDecoder.decode(
+                    array.subarray(offset, offset + length),
+                );
+                offset += length;
+                break;
+            }
+            case ColumnType.Json: {
+                const length = view.getUint32(offset, true);
+                offset += 4;
+                const str = textDecoder.decode(
+                    array.subarray(offset, offset + length),
+                );
+                properties[name] = JSON.parse(str);
+                offset += length;
+                break;
+            }
+            default:
+                throw new Error('Unknown type ' + column.type);
+        }
+    }
+    return properties;
+}
+```
