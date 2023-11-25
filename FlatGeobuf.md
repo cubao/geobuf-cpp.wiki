@@ -165,3 +165,5 @@ export function parseProperties(
     return properties;
 }
 ```
+
+TODO, porting this to geobuf_index: https://[flatgeobuf.org/examples/leaflet/large.html](https://flatgeobuf.org/examples/leaflet/large.html)
