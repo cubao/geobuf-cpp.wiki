@@ -69,8 +69,17 @@ polygon_original = []
 polygon_updated1 = []
 for idx in index:
     polygon_original.extend(transects[idx].as_numpy())
-    right, left = river.scanline(offsets[idx], min=-250.0, max=250.0)
-    polygon_updated1.extend([right, left])
+    # use river lateral direction (via scanline)
+    # see https://github.com/cubao/index/blob/master/docs/notebooks/polyline-ruler.ipynb
+    # right, left = river.scanline(offsets[idx], min=-250.0, max=250.0)
+
+    # or use original transect direction
+    from pybind11_geobuf import tf
+    enu_dir = tf.lla2enu(transects[idx].as_numpy())[1]
+    enu_dir /= np.linalg.norm(enu_dir)
+    enus = enu_dir * np.array([-250.0, 250.0])[:, np.newaxis]
+    llas = tf.enu2lla(enus, anchor_lla=centers[idx])
+    polygon_updated1.extend(llas)
 
 polygon_original = np.array([
     *polygon_original[::2],
@@ -91,10 +100,12 @@ output = geojson.FeatureCollection()
 output.extend([f0,f1])
 # print(output.to_rapidjson().dumps())
 output.dump('river_polygons.json', indent=True)
+
+# TODO, use line intersection instead of snapping to get transect/river crossing point
+# from fast_crossing import FastCrossing
 ```
 
-![image](https://github.com/cubao/geobuf-cpp/assets/5262037/bdefd204-3e0e-48a6-aeae-be8099475f1c)
-
+![image](https://github.com/cubao/geobuf-cpp/assets/5262037/f0a9ece9-9e2e-43a4-9c08-8101c133a600)
 
 ## solution #2
 
