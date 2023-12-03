@@ -32,5 +32,73 @@ output.dump('output.json', indent=True)
 
 ![image](https://github.com/cubao/geobuf-cpp/assets/5262037/55af63bb-5d93-4340-8fc4-647d2bd59089)
 
+## solution #1
+
+```python
+import numpy as np
+import fiona
+import geopandas as gpd
+from pybind11_geobuf import geojson, rapidjson
+
+output = geojson.FeatureCollection()
+gpkg_path = 'data.gpkg'
+
+gdf = gpd.read_file(gpkg_path, layer='centerline')
+gdf.set_crs(epsg=3857, inplace=True)
+gdf_wgs84 = gdf.to_crs(epsg=4326)
+centerline = geojson.FeatureCollection().from_rapidjson(rapidjson().loads(gdf_wgs84.to_json()))[0]
+print(centerline.as_numpy())
+
+gdf = gpd.read_file(gpkg_path, layer='transects')
+gdf.set_crs(epsg=3857, inplace=True)
+gdf_wgs84 = gdf.to_crs(epsg=4326)
+transects = geojson.FeatureCollection().from_rapidjson(rapidjson().loads(gdf_wgs84.to_json()))
+
+from polyline_ruler import PolylineRuler
+river = PolylineRuler(centerline.as_numpy(), is_wgs84=True)
+centers = []
+offsets = []
+for t in transects:
+    lla = t.as_numpy().mean(axis=0)
+    hit, seg_idx, t = river.pointOnLine(lla)
+    centers.append(hit)
+    offsets.append(river.range(segment_index=seg_idx, t=t))
+index = np.argsort(offsets)
+
+polygon_original = []
+polygon_updated1 = []
+for idx in index:
+    polygon_original.extend(transects[idx].as_numpy())
+    right, left = river.scanline(offsets[idx], min=-250.0, max=250.0)
+    polygon_updated1.extend([right, left])
+
+polygon_original = np.array([
+    *polygon_original[::2],
+    *polygon_original[1::2][::-1],
+    polygon_original[0],
+])
+polygon_updated1 = np.array([
+    *polygon_updated1[::2],
+    *polygon_updated1[1::2][::-1],
+    polygon_updated1[0],
+])
+f0 = geojson.Feature().geometry(geojson.Polygon(polygon_original)).properties({'stroke': '#ffff00', 'title': 'original'})
+# print(f0.to_rapidjson().dumps()) # paste to geojson.io
+f1 = geojson.Feature().geometry(geojson.Polygon(polygon_updated1)).properties({'stroke': '#00ff00', 'title': 'updated1'})
+# print(f1.to_rapidjson().dumps())
+
+output = geojson.FeatureCollection()
+output.extend([f0,f1])
+# print(output.to_rapidjson().dumps())
+output.dump('river_polygons.json', indent=True)
+```
+
+![image](https://github.com/cubao/geobuf-cpp/assets/5262037/bdefd204-3e0e-48a6-aeae-be8099475f1c)
 
 
+## solution #2
+
+```
+# TODO, use line intersection instead of snapping to get transect/river crossing point
+# from fast_crossing import FastCrossing
+```
