@@ -32,7 +32,7 @@ output.dump('output.json', indent=True)
 
 ![image](https://github.com/cubao/geobuf-cpp/assets/5262037/55af63bb-5d93-4340-8fc4-647d2bd59089)
 
-## solution #1
+## solution
 
 ```python
 import numpy as np
@@ -47,7 +47,7 @@ gdf = gpd.read_file(gpkg_path, layer='centerline')
 gdf.set_crs(epsg=3857, inplace=True)
 gdf_wgs84 = gdf.to_crs(epsg=4326)
 centerline = geojson.FeatureCollection().from_rapidjson(rapidjson().loads(gdf_wgs84.to_json()))[0]
-print(centerline.as_numpy())
+# print(centerline.as_numpy())
 
 gdf = gpd.read_file(gpkg_path, layer='transects')
 gdf.set_crs(epsg=3857, inplace=True)
@@ -77,9 +77,18 @@ for idx in index:
     from pybind11_geobuf import tf
     enu_dir = tf.lla2enu(transects[idx].as_numpy())[1]
     enu_dir /= np.linalg.norm(enu_dir)
+    # I checked, transect is right to left direction:
+    #       forward_dir = river.arrow(offsets[idx])[1]
+    #       # (x, y) --ccw-rot90--> -y, x
+    #       left_dir = [-forward_dir[1], forward_dir[0], 0.0]
+    #       enu_dir @ left_dir > 0
     enus = enu_dir * np.array([-250.0, 250.0])[:, np.newaxis]
-    llas = tf.enu2lla(enus, anchor_lla=centers[idx])
-    polygon_updated1.extend(llas)
+    right, left = tf.enu2lla(enus, anchor_lla=centers[idx])
+    polygon_updated1.extend([right, left])
+
+    # update gpkg
+    from shapely.geometry import LineString
+    gdf_wgs84.at[idx, 'geometry'] = LineString([right, left])
 
 polygon_original = np.array([
     *polygon_original[::2],
@@ -101,13 +110,17 @@ output.extend([f0,f1])
 # print(output.to_rapidjson().dumps())
 output.dump('river_polygons.json', indent=True)
 
-# TODO, use line intersection instead of snapping to get transect/river crossing point
-# from fast_crossing import FastCrossing
+gdf_updated = gdf_wgs84.to_crs(epsg=3857)
+gdf_updated.to_file('updated_transects.gpkg', layer='transects', driver='GPKG')
 ```
 
 ![image](https://github.com/cubao/geobuf-cpp/assets/5262037/f0a9ece9-9e2e-43a4-9c08-8101c133a600)
 
-## solution #2
+[output.tar.gz](https://github.com/cubao/geobuf-cpp/files/13538237/output.tar.gz)
+
+---
+
+TODO?
 
 ```
 # TODO, use line intersection instead of snapping to get transect/river crossing point
